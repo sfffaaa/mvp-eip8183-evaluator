@@ -1,22 +1,9 @@
-import * as dotenv from "dotenv"
 import { parseUnits } from "viem"
 import {
   publicClient, makeWalletClient, CONTRACT_ADDRESS, TOKEN_ADDRESS,
   AGENTIC_COMMERCE_ABI, ERC20_ABI,
 } from "../chain.js"
-
-dotenv.config()
-
-function arg(name: string): string {
-  const i = process.argv.indexOf(`--${name}`)
-  if (i === -1 || !process.argv[i + 1]) throw new Error(`Missing --${name}`)
-  return process.argv[i + 1]
-}
-
-function argOpt(name: string, fallback: string): string {
-  const i = process.argv.indexOf(`--${name}`)
-  return i !== -1 && process.argv[i + 1] ? process.argv[i + 1] : fallback
-}
+import { arg, argOpt } from "./utils.js"
 
 async function main(): Promise<void> {
   const task = arg("task")

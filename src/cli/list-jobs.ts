@@ -1,20 +1,15 @@
-import * as dotenv from "dotenv"
 import { parseAbiItem } from "viem"
 import { publicClient, CONTRACT_ADDRESS, AGENTIC_COMMERCE_ABI } from "../chain.js"
-import { JOB_STATUS } from "../types.js"
+import { JOB_STATUS, type EvalResult } from "../types.js"
 import { readFileSync } from "fs"
 
-dotenv.config()
-
-interface LogEntry { jobId: number; pass: boolean; score: number; reasoning: string }
-
-function loadEvalLog(): Map<number, LogEntry> {
-  const map = new Map<number, LogEntry>()
+function loadEvalLog(): Map<number, EvalResult> {
+  const map = new Map<number, EvalResult>()
   try {
     const lines = readFileSync("evaluation.jsonl", "utf-8").trim().split("\n")
     for (const line of lines) {
       if (!line) continue
-      const entry = JSON.parse(line) as LogEntry
+      const entry = JSON.parse(line) as EvalResult
       map.set(entry.jobId, entry)
     }
   } catch { /* no log yet */ }
@@ -32,19 +27,24 @@ async function main(): Promise<void> {
 
   const evalLog = loadEvalLog()
 
+  const jobs = await Promise.all(
+    logs.map(async (log) => {
+      const jobId = log.args.jobId!
+      const job = await publicClient.readContract({
+        address: CONTRACT_ADDRESS,
+        abi: AGENTIC_COMMERCE_ABI,
+        functionName: "getJob",
+        args: [jobId],
+      }) as { status: number; description: string }
+      return { jobId, status: job.status }
+    })
+  )
+
   console.log("\nJob ID | Status      | AI Score | Reasoning")
   console.log("-------|-------------|----------|----------")
 
-  for (const log of logs) {
-    const jobId = log.args.jobId!
-    const job = await publicClient.readContract({
-      address: CONTRACT_ADDRESS,
-      abi: AGENTIC_COMMERCE_ABI,
-      functionName: "getJob",
-      args: [jobId],
-    }) as { status: number; description: string }
-
-    const statusStr = JOB_STATUS[job.status] ?? "Unknown"
+  for (const { jobId, status } of jobs) {
+    const statusStr = JOB_STATUS[status] ?? "Unknown"
     const ev = evalLog.get(Number(jobId))
     const scoreStr = ev ? `${ev.score}/10` : "-"
     const reasonStr = ev ? ev.reasoning.slice(0, 50) + "..." : "-"

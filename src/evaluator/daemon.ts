@@ -1,4 +1,3 @@
-import * as dotenv from "dotenv"
 import { parseAbiItem } from "viem"
 import {
   publicClient, makeWalletClient, CONTRACT_ADDRESS, AGENTIC_COMMERCE_ABI,
@@ -7,8 +6,6 @@ import { parseDescription, buildPrompt } from "./prompt.js"
 import { runLLM } from "./llm.js"
 import { appendLog } from "./log.js"
 import type { EvalResult, LLMOutput } from "../types.js"
-
-dotenv.config()
 
 const ZERO_BYTES32 = `0x${"0".repeat(64)}` as `0x${string}`
 
@@ -75,29 +72,24 @@ async function poll(
 
     const { task, rubric } = parseDescription(job.description)
 
-    const complete = async (id: bigint): Promise<`0x${string}`> => {
-      const hash = await walletClient.writeContract({
-        address: CONTRACT_ADDRESS,
-        abi: AGENTIC_COMMERCE_ABI,
-        functionName: "complete",
-        args: [id, ZERO_BYTES32],
-      })
-      await publicClient.waitForTransactionReceipt({ hash })
-      return hash
-    }
+    const makeContractCall = (functionName: "complete" | "reject") =>
+      async (id: bigint): Promise<`0x${string}`> => {
+        const hash = await walletClient.writeContract({
+          address: CONTRACT_ADDRESS,
+          abi: AGENTIC_COMMERCE_ABI,
+          functionName,
+          args: [id, ZERO_BYTES32],
+        })
+        await publicClient.waitForTransactionReceipt({ hash })
+        return hash
+      }
 
-    const reject = async (id: bigint): Promise<`0x${string}`> => {
-      const hash = await walletClient.writeContract({
-        address: CONTRACT_ADDRESS,
-        abi: AGENTIC_COMMERCE_ABI,
-        functionName: "reject",
-        args: [id, ZERO_BYTES32],
-      })
-      await publicClient.waitForTransactionReceipt({ hash })
-      return hash
-    }
-
-    await processJob({ jobId, task, rubric, deliverable, runLLM, complete, reject })
+    // Process jobs sequentially to avoid nonce collisions
+    await processJob({
+      jobId, task, rubric, deliverable, runLLM,
+      complete: makeContractCall("complete"),
+      reject: makeContractCall("reject"),
+    })
   }
 
   return currentBlock

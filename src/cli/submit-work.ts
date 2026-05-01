@@ -1,13 +1,5 @@
-import * as dotenv from "dotenv"
 import { publicClient, makeWalletClient, CONTRACT_ADDRESS, AGENTIC_COMMERCE_ABI } from "../chain.js"
-
-dotenv.config()
-
-function arg(name: string): string {
-  const i = process.argv.indexOf(`--${name}`)
-  if (i === -1 || !process.argv[i + 1]) throw new Error(`Missing --${name}`)
-  return process.argv[i + 1]
-}
+import { arg } from "./utils.js"
 
 async function main(): Promise<void> {
   const jobId = BigInt(arg("job-id"))
