@@ -10,15 +10,17 @@ dotenv.config()
 
 const __dir = dirname(fileURLToPath(import.meta.url))
 
-const acArtifact = JSON.parse(
-  readFileSync(join(__dir, "../artifacts/contracts/AgenticCommerce.sol/AgenticCommerce.json"), "utf-8")
-)
-export const AGENTIC_COMMERCE_ABI = acArtifact.abi
+function loadABI(filePath: string): unknown[] {
+  const content = readFileSync(filePath, "utf-8")
+  return (JSON.parse(content) as { abi: unknown[] }).abi
+}
 
-const tokenArtifact = JSON.parse(
-  readFileSync(join(__dir, "../artifacts/contracts/MockERC20.sol/MockERC20.json"), "utf-8")
+export const AGENTIC_COMMERCE_ABI = loadABI(
+  join(__dir, "../artifacts/contracts/AgenticCommerce.sol/AgenticCommerce.json")
 )
-export const ERC20_ABI = tokenArtifact.abi
+export const ERC20_ABI = loadABI(
+  join(__dir, "../artifacts/contracts/MockERC20.sol/MockERC20.json")
+)
 
 const rpcUrl = process.env.RPC_URL ?? "http://127.0.0.1:8545"
 const isLocal = rpcUrl.includes("localhost") || rpcUrl.includes("127.0.0.1")
