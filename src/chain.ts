@@ -11,8 +11,13 @@ dotenv.config()
 const __dir = dirname(fileURLToPath(import.meta.url))
 
 function loadABI(filePath: string): unknown[] {
-  const content = readFileSync(filePath, "utf-8")
-  return (JSON.parse(content) as { abi: unknown[] }).abi
+  try {
+    const content = readFileSync(filePath, "utf-8")
+    return (JSON.parse(content) as { abi: unknown[] }).abi
+  } catch (err) {
+    const isENOENT = err instanceof Error && (err as NodeJS.ErrnoException).code === "ENOENT"
+    throw new Error(isENOENT ? `ABI not found at ${filePath} — run 'npm run compile' first` : String(err))
+  }
 }
 
 export const AGENTIC_COMMERCE_ABI = loadABI(

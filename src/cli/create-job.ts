@@ -6,11 +6,19 @@ import {
 import { arg, argOpt } from "./utils.js"
 
 async function main(): Promise<void> {
+  if (!CONTRACT_ADDRESS) throw new Error("CONTRACT_ADDRESS not set")
+  if (!TOKEN_ADDRESS) throw new Error("TOKEN_ADDRESS not set")
+  if (!process.env.CLIENT_PK) throw new Error("CLIENT_PK not set")
+  if (!process.env.EVALUATOR_PK) throw new Error("EVALUATOR_PK not set")
+
   const task = arg("task")
   const rubric = arg("rubric")
   const budgetStr = arg("budget")
   const providerAddr = arg("provider") as `0x${string}`
   const expirySeconds = Number(argOpt("expiry", "3600"))
+  if (!Number.isFinite(expirySeconds) || expirySeconds <= 0) {
+    throw new Error(`Invalid --expiry value: ${argOpt("expiry", "3600")}`)
+  }
 
   const clientWallet = makeWalletClient(process.env.CLIENT_PK as `0x${string}`)
   const evaluatorAddr = makeWalletClient(

@@ -22,8 +22,8 @@ describe("formatLogEntry", () => {
 })
 
 describe("appendLog", () => {
-  it("creates file and appends JSONL entry", () => {
-    appendLog(
+  it("creates file and appends JSONL entry", async () => {
+    await appendLog(
       { jobId: 1, pass: true, score: 8, reasoning: "ok", evaluator: "codex", ts: "t" },
       TEST_LOG
     )
@@ -32,9 +32,9 @@ describe("appendLog", () => {
     expect((JSON.parse(lines[0]) as Record<string, unknown>).jobId).toBe(1)
   })
 
-  it("appends multiple entries as separate lines", () => {
-    appendLog({ jobId: 1, pass: true,  score: 8, reasoning: "ok",   evaluator: "codex", ts: "t1" }, TEST_LOG)
-    appendLog({ jobId: 2, pass: false, score: 3, reasoning: "fail", evaluator: "codex", ts: "t2" }, TEST_LOG)
+  it("appends multiple entries as separate lines", async () => {
+    await appendLog({ jobId: 1, pass: true,  score: 8, reasoning: "ok",   evaluator: "codex", ts: "t1" }, TEST_LOG)
+    await appendLog({ jobId: 2, pass: false, score: 3, reasoning: "fail", evaluator: "codex", ts: "t2" }, TEST_LOG)
     const lines = readFileSync(TEST_LOG, "utf-8").trim().split("\n")
     expect(lines).toHaveLength(2)
     expect((JSON.parse(lines[1]) as Record<string, unknown>).jobId).toBe(2)

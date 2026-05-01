@@ -46,7 +46,7 @@ export async function processJob(args: ProcessJobArgs): Promise<EvalResult | nul
     ts: new Date().toISOString(),
     txHash,
   }
-  appendLog(entry)
+  await appendLog(entry)
   console.log(`[daemon] job ${jobId}: ${output.pass ? "complete" : "reject"} score=${output.score}`)
   return entry
 }
@@ -128,7 +128,7 @@ async function poll(
         reject: makeContractCall("reject"),
       })
     } catch (err) {
-      console.error(`[daemon] job ${jobId}: processing error — ${(err as Error).message}`)
+      console.error(`[daemon] job ${jobId}: processing error — ${err instanceof Error ? err.message : String(err)}`)
     }
   }
 
