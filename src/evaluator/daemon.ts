@@ -29,6 +29,12 @@ export async function processJob(args: ProcessJobArgs): Promise<EvalResult | nul
     return null
   }
 
+  // uint256 job IDs above 2^53-1 would be silently corrupted by Number()
+  if (jobId > BigInt(Number.MAX_SAFE_INTEGER)) {
+    console.error(`[daemon] job ${jobId}: ID exceeds MAX_SAFE_INTEGER — skipping`)
+    return null
+  }
+
   const txHash = output.pass ? await args.complete(jobId) : await args.reject(jobId)
   const evaluator = process.env.EVALUATOR ?? "codex"
   const entry: EvalResult = {
@@ -68,7 +74,17 @@ async function poll(
       abi: AGENTIC_COMMERCE_ABI,
       functionName: "getJob",
       args: [jobId],
-    }) as { description: string }
+    }) as { description: string; status: number; expiredAt: bigint }
+
+    // status 2 = Submitted; skip if already settled or expired on-chain
+    if (job.status !== 2) {
+      console.log(`[daemon] job ${jobId}: status=${job.status}, skipping`)
+      continue
+    }
+    if (job.expiredAt < BigInt(Math.floor(Date.now() / 1000))) {
+      console.log(`[daemon] job ${jobId}: expired, skipping`)
+      continue
+    }
 
     const { task, rubric } = parseDescription(job.description)
 
@@ -98,6 +114,7 @@ async function poll(
 async function main(): Promise<void> {
   const pk = process.env.EVALUATOR_PK as `0x${string}`
   if (!pk) throw new Error("EVALUATOR_PK not set")
+  if (!CONTRACT_ADDRESS) throw new Error("CONTRACT_ADDRESS not set")
   const walletClient = makeWalletClient(pk)
   console.log("AI Evaluator daemon started.")
   console.log("Evaluator address:", walletClient.account.address)
@@ -117,7 +134,7 @@ async function main(): Promise<void> {
 }
 
 // Only run main() when executed directly (not when imported in tests)
-const isMain = process.argv[1]?.includes("daemon")
+const isMain = process.argv[1]?.endsWith("daemon.js") || process.argv[1]?.endsWith("daemon.ts")
 if (isMain) {
   main().catch(console.error)
 }
