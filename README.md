@@ -159,15 +159,20 @@ The daemon runs in a loop, polling for `JobSubmitted` events:
 
 1. **Poll interval** (default 30s): Check for new job submissions
 2. **For each submission**:
+   - Verify job is assigned to this evaluator (skip others)
+   - Check job status is `Submitted` (skip already-settled or expired jobs)
+   - Reject oversized content (>32 KB description or deliverable)
    - Fetch job metadata and rubric from contract
    - Build a prompt: `[TASK] + [RUBRIC] + [DELIVERABLE]`
    - Call LLM (codex CLI or claude CLI) to evaluate
    - Parse JSON response: `{ pass: bool, score: 0-10, reasoning: string }`
-   - Call `complete(jobId)` if pass, or `reject(jobId)` if fail
+   - Call `complete(jobId)` if pass, or `reject(jobId)` if fail — verify tx receipt
    - Log evaluation result to `evaluation.jsonl`
 
 3. **Graceful error handling**:
    - LLM errors: Skip job, log warning, continue polling
+   - Transaction reverts: Detected via receipt status, logged as error
+   - Job isolation: One failing job does not abort processing of others
    - Network errors: Retry on next poll interval
 
 ## Logging
