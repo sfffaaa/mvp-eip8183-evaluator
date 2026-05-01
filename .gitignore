@@ -6,3 +6,4 @@ typechain-types/
 *.tsbuildinfo
 .env
 evaluation.jsonl
+.gstack/

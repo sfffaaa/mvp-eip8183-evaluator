@@ -88,6 +88,13 @@ async function poll(
 
     const { task, rubric } = parseDescription(job.description)
 
+    // Guard against adversarially large on-chain descriptions that could exhaust LLM budget or hit OS arg limits
+    const MAX_DESCRIPTION_BYTES = 32_000
+    if (job.description.length > MAX_DESCRIPTION_BYTES) {
+      console.error(`[daemon] job ${jobId}: description too large (${job.description.length} bytes), skipping`)
+      continue
+    }
+
     const makeContractCall = (functionName: "complete" | "reject") =>
       async (id: bigint): Promise<`0x${string}`> => {
         const hash = await walletClient.writeContract({
