@@ -69,50 +69,67 @@ async function poll(
     const jobId = log.args.jobId!
     const deliverable = log.args.deliverable!
 
-    const job = await publicClient.readContract({
-      address: CONTRACT_ADDRESS,
-      abi: AGENTIC_COMMERCE_ABI,
-      functionName: "getJob",
-      args: [jobId],
-    }) as { description: string; status: number; expiredAt: bigint }
+    try {
+      const job = await publicClient.readContract({
+        address: CONTRACT_ADDRESS,
+        abi: AGENTIC_COMMERCE_ABI,
+        functionName: "getJob",
+        args: [jobId],
+      }) as { description: string; status: number; expiredAt: bigint; evaluator: string }
 
-    // status 2 = Submitted; skip if already settled or expired on-chain
-    if (job.status !== 2) {
-      console.log(`[daemon] job ${jobId}: status=${job.status}, skipping`)
-      continue
-    }
-    if (job.expiredAt < BigInt(Math.floor(Date.now() / 1000))) {
-      console.log(`[daemon] job ${jobId}: expired, skipping`)
-      continue
-    }
-
-    const { task, rubric } = parseDescription(job.description)
-
-    // Guard against adversarially large on-chain descriptions that could exhaust LLM budget or hit OS arg limits
-    const MAX_DESCRIPTION_BYTES = 32_000
-    if (job.description.length > MAX_DESCRIPTION_BYTES) {
-      console.error(`[daemon] job ${jobId}: description too large (${job.description.length} bytes), skipping`)
-      continue
-    }
-
-    const makeContractCall = (functionName: "complete" | "reject") =>
-      async (id: bigint): Promise<`0x${string}`> => {
-        const hash = await walletClient.writeContract({
-          address: CONTRACT_ADDRESS,
-          abi: AGENTIC_COMMERCE_ABI,
-          functionName,
-          args: [id, ZERO_BYTES32],
-        })
-        await publicClient.waitForTransactionReceipt({ hash })
-        return hash
+      // status 2 = Submitted; skip if already settled or expired on-chain
+      if (job.status !== 2) {
+        console.log(`[daemon] job ${jobId}: status=${job.status}, skipping`)
+        continue
+      }
+      if (job.expiredAt < BigInt(Math.floor(Date.now() / 1000))) {
+        console.log(`[daemon] job ${jobId}: expired, skipping`)
+        continue
       }
 
-    // Process jobs sequentially to avoid nonce collisions
-    await processJob({
-      jobId, task, rubric, deliverable, runLLM,
-      complete: makeContractCall("complete"),
-      reject: makeContractCall("reject"),
-    })
+      // Only settle jobs assigned to this evaluator
+      if (job.evaluator.toLowerCase() !== walletClient.account.address.toLowerCase()) {
+        console.log(`[daemon] job ${jobId}: not our evaluator (${job.evaluator}), skipping`)
+        continue
+      }
+
+      const { task, rubric } = parseDescription(job.description)
+
+      // Guard against adversarially large on-chain content that could exhaust LLM budget or hit OS arg limits
+      const MAX_BYTES = 32_000
+      if (Buffer.byteLength(job.description) > MAX_BYTES) {
+        console.error(`[daemon] job ${jobId}: description too large, skipping`)
+        continue
+      }
+      if (Buffer.byteLength(deliverable) > MAX_BYTES) {
+        console.error(`[daemon] job ${jobId}: deliverable too large, skipping`)
+        continue
+      }
+
+      const makeContractCall = (functionName: "complete" | "reject") =>
+        async (id: bigint): Promise<`0x${string}`> => {
+          const hash = await walletClient.writeContract({
+            address: CONTRACT_ADDRESS,
+            abi: AGENTIC_COMMERCE_ABI,
+            functionName,
+            args: [id, ZERO_BYTES32],
+          })
+          const receipt = await publicClient.waitForTransactionReceipt({ hash })
+          if (receipt.status !== "success") {
+            throw new Error(`[daemon] job ${id}: ${functionName} tx reverted (${hash})`)
+          }
+          return hash
+        }
+
+      // Process jobs sequentially to avoid nonce collisions
+      await processJob({
+        jobId, task, rubric, deliverable, runLLM,
+        complete: makeContractCall("complete"),
+        reject: makeContractCall("reject"),
+      })
+    } catch (err) {
+      console.error(`[daemon] job ${jobId}: processing error — ${(err as Error).message}`)
+    }
   }
 
   return currentBlock

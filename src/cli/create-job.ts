@@ -30,8 +30,13 @@ async function main(): Promise<void> {
     args: [providerAddr, evaluatorAddr, expiredAt, description, ZERO_ADDR],
   })
   const createReceipt = await publicClient.waitForTransactionReceipt({ hash: createHash })
-  // Job ID is the first indexed topic in the JobCreated event (topics[1])
-  const jobId = BigInt(createReceipt.logs[0].topics![1] ?? "0x1")
+  if (createReceipt.status !== "success") throw new Error("createJob transaction reverted")
+  // Find JobCreated log: 4 topics (selector + 3 indexed args) from our contract
+  const jobCreatedLog = createReceipt.logs.find(
+    l => l.topics.length === 4 && l.address.toLowerCase() === CONTRACT_ADDRESS.toLowerCase()
+  )
+  if (!jobCreatedLog?.topics[1]) throw new Error("JobCreated log not found in receipt")
+  const jobId = BigInt(jobCreatedLog.topics[1])
   console.log(`Job created: #${jobId}`)
 
   // 2. setBudget
